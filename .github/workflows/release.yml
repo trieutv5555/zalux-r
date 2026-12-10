@@ -368,6 +368,9 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
+      # Cài dependency riêng, trước bước có secret ký updater.
+      - name: Install signing dependency
+        run: python3 -m pip install --break-system-packages "cryptography==51.0.1"
       - name: Generate latest.json & SHA256SUMS.txt
         env:
           UPDATER_SIGNING_KEY: ${{ secrets.UPDATER_SIGNING_KEY }}
