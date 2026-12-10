@@ -28,14 +28,14 @@ use sha2::{Digest, Sha256};
 
 use crate::system::window_state;
 
-pub const GITHUB_REPO: &str = "todo-laterx/zalux-r";
-pub const GITHUB_URL: &str = "https://github.com/todo-laterx/zalux-r";
-pub const RELEASES_URL: &str = "https://github.com/todo-laterx/zalux-r/releases";
-pub const ISSUES_URL: &str = "https://github.com/todo-laterx/zalux-r/issues";
+pub const GITHUB_REPO: &str = "trieutv5555/zalux-r";
+pub const GITHUB_URL: &str = "https://github.com/trieutv5555/zalux-r";
+pub const RELEASES_URL: &str = "https://github.com/trieutv5555/zalux-r/releases";
+pub const ISSUES_URL: &str = "https://github.com/trieutv5555/zalux-r/issues";
 pub const LATEST_MANIFEST_URL: &str =
-    "https://github.com/todo-laterx/zalux-r/releases/latest/download/latest.json";
+    "https://github.com/trieutv5555/zalux-r/releases/latest/download/latest.json";
 pub const LATEST_API_URL: &str =
-    "https://api.github.com/repos/todo-laterx/zalux-r/releases/latest";
+    "https://api.github.com/repos/trieutv5555/zalux-r/releases/latest";
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -676,15 +676,17 @@ where
         return Err(err);
     }
 
-    if let Some(pubkey) = EMBEDDED_PUBKEY_B64.filter(|s| !s.trim().is_empty()) {
-        let Some(sig) = release.signature.as_deref() else {
-            let _ = fs::remove_file(&tmp_path);
-            return Err("Bản phát hành thiếu chữ ký Ed25519 bắt buộc".into());
-        };
-        if let Err(err) = verify_ed25519_signature(&actual_hex, sig, pubkey) {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(err);
-        }
+    let Some(pubkey) = EMBEDDED_PUBKEY_B64.filter(|s| !s.trim().is_empty()) else {
+        let _ = fs::remove_file(&tmp_path);
+        return Err("Bản build thiếu khoá công khai Ed25519; từ chối cập nhật không xác thực".into());
+    };
+    let Some(sig) = release.signature.as_deref().filter(|s| !s.trim().is_empty()) else {
+        let _ = fs::remove_file(&tmp_path);
+        return Err("Bản phát hành thiếu chữ ký Ed25519 bắt buộc".into());
+    };
+    if let Err(err) = verify_ed25519_signature(&actual_hex, sig, pubkey) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
     }
 
     let _ = fs::remove_file(&final_path);
