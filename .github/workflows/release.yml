@@ -38,8 +38,21 @@ env:
   ZALUX_UPDATER_PUBKEY: ${{ secrets.UPDATER_PUBLIC_KEY }}
 
 jobs:
+  validate-signing-keys:
+    name: Validate updater signing configuration
+    runs-on: ubuntu-24.04
+    env:
+      UPDATER_PUBLIC_KEY: ${{ secrets.UPDATER_PUBLIC_KEY }}
+      UPDATER_SIGNING_KEY: ${{ secrets.UPDATER_SIGNING_KEY }}
+    steps:
+      - name: Require both Ed25519 keys
+        run: |
+          test -n "$UPDATER_PUBLIC_KEY" || { echo "Missing UPDATER_PUBLIC_KEY secret"; exit 1; }
+          test -n "$UPDATER_SIGNING_KEY" || { echo "Missing UPDATER_SIGNING_KEY secret"; exit 1; }
+
   linux-deb-appimage:
     name: Linux (.deb + .AppImage)
+    needs: validate-signing-keys
     if: github.event_name == 'push' || inputs.build_linux_deb_appimage
     runs-on: ubuntu-24.04
     steps:
@@ -82,6 +95,7 @@ jobs:
 
   linux-rpm:
     name: Linux (.rpm Fedora)
+    needs: validate-signing-keys
     if: github.event_name == 'push' || inputs.build_linux_rpm
     runs-on: ubuntu-24.04
     container:
@@ -114,6 +128,7 @@ jobs:
 
   windows:
     name: Windows (x64 Setup.exe + .zip)
+    needs: validate-signing-keys
     if: github.event_name == 'push' || inputs.build_windows
     runs-on: windows-latest
     steps:
@@ -193,6 +208,7 @@ jobs:
 
   macos-arm64:
     name: macOS (Apple Silicon arm64)
+    needs: validate-signing-keys
     if: github.event_name == 'push' || inputs.build_macos_arm64
     runs-on: macos-15
     steps:
@@ -277,6 +293,7 @@ jobs:
 
   macos-x64:
     name: macOS (Intel x64)
+    needs: validate-signing-keys
     if: github.event_name == 'push' || inputs.build_macos_x64
     runs-on: macos-15-intel
     steps:
@@ -365,7 +382,7 @@ jobs:
       (startsWith(github.ref, 'refs/tags/v') || inputs.draft_release_tag != '') &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled')
-    needs: [linux-deb-appimage, linux-rpm, windows, macos-arm64, macos-x64]
+    needs: [validate-signing-keys, linux-deb-appimage, linux-rpm, windows, macos-arm64, macos-x64]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
