@@ -52,8 +52,8 @@ fn cache_lock() -> &'static Mutex<Option<[u8; 32]>> {
 fn warn_vault_once(err: &str) {
     if !WARNED_VAULT.swap(true, Ordering::Relaxed) {
         eprintln!(
-            "[vault] OS Keyring không khả dụng ({err}); tạm fallback chế độ không mã hoá \
-             tại chỗ. Cài/khởi động gnome-keyring hoặc KWallet (Linux) để bật bảo vệ toàn diện."
+            "[vault] OS Keyring không khả dụng ({err}); từ chối thao tác cần khoá mã hoá \
+             để bảo vệ dữ liệu. Cài/khởi động gnome-keyring hoặc KWallet (Linux)."
         );
     }
 }
