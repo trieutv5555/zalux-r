@@ -2091,6 +2091,13 @@ impl Db {
         let clean_uid = uid.trim();
         let acct_dir = account_dir(data_dir, clean_uid)
             .ok_or_else(|| format!("uid tài khoản không hợp lệ: {uid}"))?;
+        // Kiểm tra Keyring trước khi đóng DB hiện tại. Nếu Keyring lỗi, giữ nguyên
+        // kết nối và tài khoản đang hoạt động thay vì để DB rơi vào trạng thái trống.
+        let db_key = crate::vault::current_db_key_hex(clean_uid);
+        #[cfg(not(test))]
+        let db_key = Some(db_key.ok_or_else(|| {
+            "OS Keyring chưa sẵn sàng; từ chối chuyển sang DB tài khoản không mã hoá".to_string()
+        })?);
         let target = acct_dir.join("zalo-lite.db");
 
         let mut guard = self.lock()?;
@@ -2142,12 +2149,6 @@ impl Db {
                 return Err(e);
             }
         };
-        let db_key = crate::vault::current_db_key_hex(clean_uid);
-        // Giữ cùng chính sách fail-closed với open_for_account.
-        #[cfg(not(test))]
-        let db_key = Some(db_key.ok_or_else(|| {
-            "OS Keyring chưa sẵn sàng; từ chối chuyển sang DB tài khoản không mã hoá".to_string()
-        })?);
         let new_conn = match open_connection_at(&path, db_key.as_deref()) {
             Ok(c) => c,
             Err(e) => {
