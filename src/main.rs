@@ -309,6 +309,7 @@ struct SingleInstanceLock(windows_sys::Win32::Foundation::HANDLE);
 impl Drop for SingleInstanceLock {
     fn drop(&mut self) {
         unsafe {
+            let _ = windows_sys::Win32::System::Threading::ReleaseMutex(self.0);
             let _ = windows_sys::Win32::Foundation::CloseHandle(self.0);
         }
     }
