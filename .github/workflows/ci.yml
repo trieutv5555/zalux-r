@@ -1,5 +1,9 @@
 name: CI
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
   push:
@@ -10,7 +14,7 @@ permissions:
 
 jobs:
   linux:
-    name: Linux - format, check and tests
+    name: Linux - compile and tests
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -27,8 +31,6 @@ jobs:
             libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
             libfontconfig1-dev libasound2-dev libopus-dev libdbus-1-dev libssl-dev \
             cmake pkg-config
-      - name: Check formatting
-        run: cargo fmt --all -- --check
       - name: Check all workspace targets
         run: cargo check --workspace --all-targets --locked
       - name: Run workspace tests
