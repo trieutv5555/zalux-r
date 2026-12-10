@@ -45,10 +45,43 @@ jobs:
       UPDATER_PUBLIC_KEY: ${{ secrets.UPDATER_PUBLIC_KEY }}
       UPDATER_SIGNING_KEY: ${{ secrets.UPDATER_SIGNING_KEY }}
     steps:
-      - name: Require both Ed25519 keys
+      - name: Install pinned Ed25519 validation dependency
+        run: python3 -m pip install --break-system-packages "cryptography==46.0.3"
+      - name: Validate matching Ed25519 key pair
         run: |
-          test -n "$UPDATER_PUBLIC_KEY" || { echo "Missing UPDATER_PUBLIC_KEY secret"; exit 1; }
-          test -n "$UPDATER_SIGNING_KEY" || { echo "Missing UPDATER_SIGNING_KEY secret"; exit 1; }
+          python3 - <<'PY'
+          import base64
+          import os
+          from cryptography.hazmat.primitives import serialization
+          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+          public_text = os.environ.get("UPDATER_PUBLIC_KEY", "").strip()
+          private_text = os.environ.get("UPDATER_SIGNING_KEY", "").strip()
+          if not public_text or not private_text:
+              raise SystemExit("Both UPDATER_PUBLIC_KEY and UPDATER_SIGNING_KEY secrets are required")
+
+          if private_text.startswith("-----BEGIN"):
+              private_key = serialization.load_pem_private_key(private_text.encode(), password=None)
+              if not isinstance(private_key, Ed25519PrivateKey):
+                  raise SystemExit("UPDATER_SIGNING_KEY PEM must be Ed25519")
+          else:
+              raw_private = base64.b64decode(private_text, validate=True)
+              if len(raw_private) == 64:
+                  raw_private = raw_private[:32]
+              if len(raw_private) != 32:
+                  raise SystemExit("UPDATER_SIGNING_KEY must decode to a 32-byte seed or PEM")
+              private_key = Ed25519PrivateKey.from_private_bytes(raw_private)
+
+          public_bytes = base64.b64decode(public_text, validate=True)
+          if len(public_bytes) != 32:
+              raise SystemExit("UPDATER_PUBLIC_KEY must be base64 for exactly 32 raw bytes")
+          derived_public = private_key.public_key().public_bytes(
+              serialization.Encoding.Raw, serialization.PublicFormat.Raw
+          )
+          if derived_public != public_bytes:
+              raise SystemExit("UPDATER_PUBLIC_KEY does not match UPDATER_SIGNING_KEY")
+          print("Ed25519 public/private key pair is valid and matches.")
+          PY
 
   linux-deb-appimage:
     name: Linux (.deb + .AppImage)
@@ -393,7 +426,7 @@ jobs:
           merge-multiple: true
       # Cài dependency riêng, trước bước có secret ký updater.
       - name: Install signing dependency
-        run: python3 -m pip install --break-system-packages "cryptography==51.0.1"
+        run: python3 -m pip install --break-system-packages "cryptography==46.0.3"
       - name: Generate latest.json & SHA256SUMS.txt
         env:
           UPDATER_SIGNING_KEY: ${{ secrets.UPDATER_SIGNING_KEY }}
