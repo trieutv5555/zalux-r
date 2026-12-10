@@ -1,7 +1,7 @@
 //! Bộ tự cập nhật thuần Rust (Phương án 1) cho Zalux đa nền tảng (Linux / Windows / macOS).
 //!
 //! Quy trình an toàn:
-//! 1. Đọc `latest.json` từ GitHub Releases (`todo-laterx/zalux-r`), có fallback nhẹ sang
+//! 1. Đọc `latest.json` từ GitHub Releases của fork đang duy trì (`trieutv5555/zalux-r`), có fallback nhẹ sang
 //!    GitHub Releases API nếu bản phát hành chưa kèm `latest.json`.
 //! 2. So sánh phiên bản theo chuẩn SemVer (`semver::Version`).
 //! 3. Tải bản đầy đủ cho đúng OS/kiến trúc vào thư mục tạm (`<data_dir>/updates/`) với tiến
@@ -28,14 +28,14 @@ use sha2::{Digest, Sha256};
 
 use crate::system::window_state;
 
-pub const GITHUB_REPO: &str = "todo-laterx/zalux-r";
-pub const GITHUB_URL: &str = "https://github.com/todo-laterx/zalux-r";
-pub const RELEASES_URL: &str = "https://github.com/todo-laterx/zalux-r/releases";
-pub const ISSUES_URL: &str = "https://github.com/todo-laterx/zalux-r/issues";
+pub const GITHUB_REPO: &str = "trieutv5555/zalux-r";
+pub const GITHUB_URL: &str = "https://github.com/trieutv5555/zalux-r";
+pub const RELEASES_URL: &str = "https://github.com/trieutv5555/zalux-r/releases";
+pub const ISSUES_URL: &str = "https://github.com/trieutv5555/zalux-r/issues";
 pub const LATEST_MANIFEST_URL: &str =
-    "https://github.com/todo-laterx/zalux-r/releases/latest/download/latest.json";
+    "https://github.com/trieutv5555/zalux-r/releases/latest/download/latest.json";
 pub const LATEST_API_URL: &str =
-    "https://api.github.com/repos/todo-laterx/zalux-r/releases/latest";
+    "https://api.github.com/repos/trieutv5555/zalux-r/releases/latest";
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -676,15 +676,17 @@ where
         return Err(err);
     }
 
-    if let Some(pubkey) = EMBEDDED_PUBKEY_B64.filter(|s| !s.trim().is_empty()) {
-        let Some(sig) = release.signature.as_deref() else {
-            let _ = fs::remove_file(&tmp_path);
-            return Err("Bản phát hành thiếu chữ ký Ed25519 bắt buộc".into());
-        };
-        if let Err(err) = verify_ed25519_signature(&actual_hex, sig, pubkey) {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(err);
-        }
+    let Some(pubkey) = EMBEDDED_PUBKEY_B64.filter(|s| !s.trim().is_empty()) else {
+        let _ = fs::remove_file(&tmp_path);
+        return Err("Bản build thiếu khoá công khai Ed25519; từ chối cập nhật không xác thực".into());
+    };
+    let Some(sig) = release.signature.as_deref().filter(|s| !s.trim().is_empty()) else {
+        let _ = fs::remove_file(&tmp_path);
+        return Err("Bản phát hành thiếu chữ ký Ed25519 bắt buộc".into());
+    };
+    if let Err(err) = verify_ed25519_signature(&actual_hex, sig, pubkey) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
     }
 
     let _ = fs::remove_file(&final_path);
@@ -933,13 +935,13 @@ mod tests {
     #[test]
     fn download_url_allowlist_blocks_http_and_untrusted_hosts() {
         assert!(is_allowed_download_url(
-            "https://github.com/todo-laterx/zalux-r/releases/download/v2.0.0/zalux.AppImage"
+            "https://github.com/trieutv5555/zalux-r/releases/download/v2.0.0/zalux.AppImage"
         ));
         assert!(is_allowed_download_url(
             "https://objects.githubusercontent.com/github-production-release-asset/foo"
         ));
         assert!(!is_allowed_download_url(
-            "http://github.com/todo-laterx/zalux-r/releases/download/v2.0.0/zalux.AppImage"
+            "http://github.com/trieutv5555/zalux-r/releases/download/v2.0.0/zalux.AppImage"
         ));
         assert!(!is_allowed_download_url(
             "https://github.com/evil-user/zalux-r/releases/download/v2.0.0/zalux.AppImage"
@@ -972,36 +974,36 @@ mod tests {
             "notes": "## Highlights\n- Faster sync\n- Better call audio",
             "pub_date": "2026-12-09T12:00:00Z",
             "platforms": {
-                "linux-x86_64-appimage": {
-                    "url": "https://github.com/todo-laterx/zalux-r/releases/download/v2.1.0/Zalux-2.1.0-x86_64.AppImage",
+                "windows-x86_64-zip": {
+                    "url": "https://github.com/trieutv5555/zalux-r/releases/download/v2.1.0/zalux-r-windows-x64.zip",
                     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                     "sig": "AAAA",
                     "size": 25000000
                 }
             }
         }"###;
-        let rel = parse_manifest(ok_json, "linux-x86_64-appimage").unwrap();
+        let rel = parse_manifest(ok_json, "windows-x86_64-zip").unwrap();
         assert_eq!(rel.version, "2.1.0");
         assert!(rel.asset_url.is_some());
         assert_eq!(rel.size_bytes, Some(25_000_000));
         assert!(rel.notes.contains("Faster sync"));
 
-        let missing_plat = parse_manifest(ok_json, "windows-x86_64-zip").unwrap();
+        let missing_plat = parse_manifest(ok_json, "linux-x86_64-appimage").unwrap();
         assert!(missing_plat.asset_url.is_none());
         assert_eq!(
             missing_plat.release_url,
-            "https://github.com/todo-laterx/zalux-r/releases/tag/v2.1.0"
+            "https://github.com/trieutv5555/zalux-r/releases/tag/v2.1.0"
         );
 
         let bad_json = r#"{
             "version": "2.1.0",
             "platforms": {
-                "linux-x86_64-appimage": {
+                "windows-x86_64-zip": {
                     "url": "https://evil.example/zalux.AppImage"
                 }
             }
         }"#;
-        assert!(parse_manifest(bad_json, "linux-x86_64-appimage").is_err());
+        assert!(parse_manifest(bad_json, "windows-x86_64-zip").is_err());
     }
 
     #[test]

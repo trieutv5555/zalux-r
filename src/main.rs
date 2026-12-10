@@ -264,6 +264,82 @@ fn configure_safe_stdio_log() {
     }
 }
 
+/// Giữ khóa hệ điều hành trong suốt vòng đời GUI. Kernel tự giải phóng khi
+/// tiến trình thoát/crash; không dựa vào PID file nên không có stale-lock.
+#[cfg(unix)]
+struct SingleInstanceLock(std::fs::File);
+
+#[cfg(unix)]
+fn acquire_single_instance_lock() -> Result<Option<SingleInstanceLock>, String> {
+    use std::os::fd::AsRawFd as _;
+    let data_dir = zalo_app::default_data_dir()
+        .map_err(|e| format!("không xác định được thư mục dữ liệu: {e}"))?;
+    std::fs::create_dir_all(&data_dir)
+        .map_err(|e| format!("không tạo được thư mục dữ liệu: {e}"))?;
+    let lock_path = data_dir.join("zalux-r.instance.lock");
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).read(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let file = options
+        .open(&lock_path)
+        .map_err(|e| format!("không mở được khóa instance: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))
+            .map_err(|e| format!("không siết quyền khóa instance: {e}"))?;
+    }
+    let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+    if rc == 0 {
+        Ok(Some(SingleInstanceLock(file)))
+    } else {
+        let err = std::io::Error::last_os_error();
+        if err.kind() == std::io::ErrorKind::WouldBlock {
+            Ok(None)
+        } else {
+            Err(format!("không lấy được khóa instance: {err}"))
+        }
+    }
+}
+
+#[cfg(windows)]
+struct SingleInstanceLock(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl Drop for SingleInstanceLock {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = windows_sys::Win32::System::Threading::ReleaseMutex(self.0);
+            let _ = windows_sys::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn acquire_single_instance_lock() -> Result<Option<SingleInstanceLock>, String> {
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    let name: Vec<u16> = "Local\\ZaluxR.SingleInstance\0".encode_utf16().collect();
+    let handle = unsafe { CreateMutexW(std::ptr::null(), 1, name.as_ptr()) };
+    if handle.is_null() {
+        return Err(format!(
+            "không tạo được named mutex: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        unsafe {
+            let _ = windows_sys::Win32::Foundation::CloseHandle(handle);
+        }
+        return Ok(None);
+    }
+    Ok(Some(SingleInstanceLock(handle)))
+}
+
 fn main() {
     // Chế độ kiểm tra API liên tục không cần mở GUI (`--api-check` / `--api-watch [giây]`
     // hoặc `ZALUX_API_CHECK=1` / `ZALUX_API_WATCH=60`).
@@ -271,6 +347,19 @@ fn main() {
         let code = selftest::run_headless_api_check(watch_secs);
         std::process::exit(code);
     }
+
+    // Chỉ khóa instance GUI; chế độ --api-check/--api-watch đã thoát ở trên.
+    let _instance_lock = match acquire_single_instance_lock() {
+        Ok(Some(lock)) => lock,
+        Ok(None) => {
+            eprintln!("[instance] Zalux đã chạy; bỏ qua lần mở thứ hai");
+            std::process::exit(0);
+        }
+        Err(e) => {
+            eprintln!("[instance] không thể bảo đảm chạy một instance: {e}");
+            std::process::exit(1);
+        }
+    };
 
     #[cfg(unix)]
     configure_safe_stdio_log();
