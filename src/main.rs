@@ -264,6 +264,34 @@ fn configure_safe_stdio_log() {
     }
 }
 
+/// Giữ khóa hệ điều hành trong suốt vòng đời GUI. Khóa được kernel tự giải phóng
+/// khi tiến trình thoát/crash; file có thể còn lại nhưng không phải stale-PID lock.
+fn acquire_single_instance_lock() -> Result<Option<std::fs::File>, String> {
+    use fs2::FileExt as _;
+    let data_dir = zalo_app::default_data_dir()
+        .map_err(|e| format!("không xác định được thư mục dữ liệu: {e}"))?;
+    std::fs::create_dir_all(&data_dir)
+        .map_err(|e| format!("không tạo được thư mục dữ liệu: {e}"))?;
+    let lock_path = data_dir.join("zalux-r.instance.lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .open(&lock_path)
+        .map_err(|e| format!("không mở được khóa instance: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))
+            .map_err(|e| format!("không siết quyền khóa instance: {e}"))?;
+    }
+    match file.try_lock_exclusive() {
+        Ok(()) => Ok(Some(file)),
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => Ok(None),
+        Err(e) => Err(format!("không lấy được khóa instance: {e}")),
+    }
+}
+
 fn main() {
     // Chế độ kiểm tra API liên tục không cần mở GUI (`--api-check` / `--api-watch [giây]`
     // hoặc `ZALUX_API_CHECK=1` / `ZALUX_API_WATCH=60`).
@@ -271,6 +299,19 @@ fn main() {
         let code = selftest::run_headless_api_check(watch_secs);
         std::process::exit(code);
     }
+
+    // Chỉ khóa instance GUI; chế độ --api-check/--api-watch đã thoát ở trên.
+    let _instance_lock = match acquire_single_instance_lock() {
+        Ok(Some(lock)) => lock,
+        Ok(None) => {
+            eprintln!("[instance] Zalux đã chạy; bỏ qua lần mở thứ hai");
+            std::process::exit(0);
+        }
+        Err(e) => {
+            eprintln!("[instance] không thể bảo đảm chạy một instance: {e}");
+            std::process::exit(1);
+        }
+    };
 
     #[cfg(unix)]
     configure_safe_stdio_log();
