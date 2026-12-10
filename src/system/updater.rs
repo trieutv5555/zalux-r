@@ -935,13 +935,13 @@ mod tests {
     #[test]
     fn download_url_allowlist_blocks_http_and_untrusted_hosts() {
         assert!(is_allowed_download_url(
-            "https://github.com/todo-laterx/zalux-r/releases/download/v2.0.0/zalux.AppImage"
+            "https://github.com/trieutv5555/zalux-r/releases/download/v2.0.0/zalux.AppImage"
         ));
         assert!(is_allowed_download_url(
             "https://objects.githubusercontent.com/github-production-release-asset/foo"
         ));
         assert!(!is_allowed_download_url(
-            "http://github.com/todo-laterx/zalux-r/releases/download/v2.0.0/zalux.AppImage"
+            "http://github.com/trieutv5555/zalux-r/releases/download/v2.0.0/zalux.AppImage"
         ));
         assert!(!is_allowed_download_url(
             "https://github.com/evil-user/zalux-r/releases/download/v2.0.0/zalux.AppImage"
@@ -974,36 +974,36 @@ mod tests {
             "notes": "## Highlights\n- Faster sync\n- Better call audio",
             "pub_date": "2026-12-09T12:00:00Z",
             "platforms": {
-                "linux-x86_64-appimage": {
-                    "url": "https://github.com/todo-laterx/zalux-r/releases/download/v2.1.0/Zalux-2.1.0-x86_64.AppImage",
+                "windows-x86_64-zip": {
+                    "url": "https://github.com/trieutv5555/zalux-r/releases/download/v2.1.0/zalux-r-windows-x64.zip",
                     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                     "sig": "AAAA",
                     "size": 25000000
                 }
             }
         }"###;
-        let rel = parse_manifest(ok_json, "linux-x86_64-appimage").unwrap();
+        let rel = parse_manifest(ok_json, "windows-x86_64-zip").unwrap();
         assert_eq!(rel.version, "2.1.0");
         assert!(rel.asset_url.is_some());
         assert_eq!(rel.size_bytes, Some(25_000_000));
         assert!(rel.notes.contains("Faster sync"));
 
-        let missing_plat = parse_manifest(ok_json, "windows-x86_64-zip").unwrap();
+        let missing_plat = parse_manifest(ok_json, "linux-x86_64-appimage").unwrap();
         assert!(missing_plat.asset_url.is_none());
         assert_eq!(
             missing_plat.release_url,
-            "https://github.com/todo-laterx/zalux-r/releases/tag/v2.1.0"
+            "https://github.com/trieutv5555/zalux-r/releases/tag/v2.1.0"
         );
 
         let bad_json = r#"{
             "version": "2.1.0",
             "platforms": {
-                "linux-x86_64-appimage": {
+                "windows-x86_64-zip": {
                     "url": "https://evil.example/zalux.AppImage"
                 }
             }
         }"#;
-        assert!(parse_manifest(bad_json, "linux-x86_64-appimage").is_err());
+        assert!(parse_manifest(bad_json, "windows-x86_64-zip").is_err());
     }
 
     #[test]
