@@ -340,6 +340,11 @@ impl AppCore {
                 if let Ok(mut ctx) = Self::lock(&self.ctx) {
                     *ctx = work_ctx.clone();
                 }
+                let imei = Some(if sess.imei.is_empty() {
+                    work_ctx.imei.clone().unwrap_or_default()
+                } else {
+                    sess.imei.clone()
+                });
                 let encrypted_secrets = crate::vault::load_or_create_master_key().and_then(|mk| {
                     crate::vault::encrypt_session_secrets(&mk, &sess.uid, &sess.secret_key, &cookies)
                         .ok()
@@ -366,11 +371,7 @@ impl AppCore {
                         uid: sess.uid.clone(),
                         encrypted_secrets: Some(encrypted_secrets),
                         secret_key: None,
-                        imei: Some(if sess.imei.is_empty() {
-                            work_ctx.imei.clone().unwrap_or_default()
-                        } else {
-                            sess.imei.clone()
-                        }),
+                        imei: imei.clone(),
                         cookies: String::new(),
                         service_map: sess.service_map.clone(),
                         zpw_ws: sess.zpw_ws.clone(),
@@ -387,7 +388,7 @@ impl AppCore {
                     if let Ok(mut ctx) = Self::lock(&self.ctx) {
                         ctx.uid = Some(sess.uid.clone());
                         ctx.secret_key = Some(sess.secret_key.clone());
-                        ctx.imei = file.imei.clone();
+                        ctx.imei = imei;
                     }
                     if let Ok(mut c) = Self::lock(&self.cookies) {
                         *c = cookies;
