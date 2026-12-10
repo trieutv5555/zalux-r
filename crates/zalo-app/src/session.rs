@@ -359,30 +359,27 @@ impl AppCore {
                         .unwrap_or(0)
                 );
 
-                let file = SessionFile {
-                    uid: sess.uid.clone(),
-                    encrypted_secrets,
-                    secret_key: if sealed {
-                        None
-                    } else {
-                        Some(sess.secret_key.clone())
-                    },
-                    imei: Some(if sess.imei.is_empty() {
-                        work_ctx.imei.clone().unwrap_or_default()
-                    } else {
-                        sess.imei.clone()
-                    }),
-                    cookies: if sealed {
-                        String::new()
-                    } else {
-                        cookies.clone()
-                    },
-                    service_map: sess.service_map.clone(),
-                    zpw_ws: sess.zpw_ws.clone(),
-                };
-                if let Err(e) = write_session(&self.data_dir, &file) {
-                    // Vẫn dùng được trong RAM; chỉ mất phiên khi khởi động lại.
-                    eprintln!("[session] không ghi được session.json: {e}");
+                // Không bao giờ ghi secret_key/cookie dạng rõ xuống session.json.
+                // Nếu OS Keyring không sẵn sàng, phiên chỉ tồn tại trong RAM của tiến trình.
+                if let Some(encrypted_secrets) = encrypted_secrets {
+                    let file = SessionFile {
+                        uid: sess.uid.clone(),
+                        encrypted_secrets: Some(encrypted_secrets),
+                        secret_key: None,
+                        imei: Some(if sess.imei.is_empty() {
+                            work_ctx.imei.clone().unwrap_or_default()
+                        } else {
+                            sess.imei.clone()
+                        }),
+                        cookies: String::new(),
+                        service_map: sess.service_map.clone(),
+                        zpw_ws: sess.zpw_ws.clone(),
+                    };
+                    if let Err(e) = write_session(&self.data_dir, &file) {
+                        eprintln!("[session] không ghi được session.json đã mã hoá: {e}");
+                    }
+                } else {
+                    eprintln!("[session] OS Keyring không khả dụng; không lưu phiên dạng rõ");
                 }
 
                 {
@@ -496,29 +493,26 @@ impl AppCore {
                     }
                 }
             } else {
-                // Phiên bản cũ (secret trong entry keyring `session` hoặc plaintext + cookies plaintext):
-                // tự động migrate nguyên tử sang `encrypted_secrets` (AES-256-GCM) không cần quét QR lại.
+                // Phiên cũ chỉ được dùng khi có thể mã hoá lại bằng khoá OS Keyring.
+                // Tuyệt đối không tiếp tục đọc/duy trì fallback plaintext khi Keyring lỗi.
+                let mk = master_key?;
                 let secret = load_legacy_secret()
                     .or_else(|| sess.secret_key.clone().filter(|s| !s.is_empty()))?;
                 let cookies = sess.cookies.clone();
-                if cookies.is_empty() {
+                if secret.is_empty() || cookies.is_empty() {
                     return None;
                 }
-                if let Some(mk) = master_key {
-                    if let Ok(enc) =
-                        crate::vault::encrypt_session_secrets(&mk, &sess.uid, &secret, &cookies)
-                    {
-                        sess.encrypted_secrets = Some(enc);
-                        sess.secret_key = None;
-                        sess.cookies.clear();
-                        if let Err(e) = write_session(&data_dir, &sess) {
-                            eprintln!("[session] không ghi được migrate session.json: {e}");
-                        } else {
-                            clear_legacy_secret();
-                            eprintln!("[session] đã nâng cấp session.json sang mã hoá AES-256-GCM (OS Keyring)");
-                        }
-                    }
+                let enc = crate::vault::encrypt_session_secrets(&mk, &sess.uid, &secret, &cookies)
+                    .ok()?;
+                sess.encrypted_secrets = Some(enc);
+                sess.secret_key = None;
+                sess.cookies.clear();
+                if let Err(e) = write_session(&data_dir, &sess) {
+                    eprintln!("[session] không migrate được session.json sang mã hoá: {e}");
+                    return None;
                 }
+                clear_legacy_secret();
+                eprintln!("[session] đã nâng cấp session.json sang mã hoá AES-256-GCM (OS Keyring)");
                 (secret, cookies)
             };
 
