@@ -1,7 +1,7 @@
 //! Quản lý phiên đăng nhập, xác thực mã QR và lưu trữ khoá phiên qua OS Keyring.
 //!
 //! - Secret Service: service `me.zalo.lite.unofficial`, user `session`.
-//! - Fallback plaintext `session.json` chỉ khi keyring không dùng được (có cảnh báo).
+//! - Không lưu phiên dạng rõ; nếu OS Keyring lỗi thì chỉ giữ phiên trong RAM.
 //! - Không log `secret_key`/cookie.
 
 use std::path::{Path, PathBuf};
@@ -29,7 +29,7 @@ struct SessionFile {
     /// Bó `{secret_key, cookies}` đã mã hoá AES-256-GCM bằng `HKDF(master_key, "session-v1")` (AAD = `uid`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     encrypted_secrets: Option<String>,
-    /// Chỉ còn khi OS Keyring không khả dụng (fallback plaintext hoặc phiên cũ trước khi migrate).
+    /// Chỉ còn trong file phiên cũ cần migrate; bản mới không ghi trường này.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     secret_key: Option<String>,
     #[serde(default)]
@@ -379,6 +379,7 @@ impl AppCore {
                         eprintln!("[session] không ghi được session.json đã mã hoá: {e}");
                     }
                 } else {
+                    let _ = std::fs::remove_file(session_path(&self.data_dir));
                     eprintln!("[session] OS Keyring không khả dụng; không lưu phiên dạng rõ");
                 }
 
