@@ -32,7 +32,7 @@ on:
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   ZALUX_UPDATER_PUBKEY: ${{ secrets.UPDATER_PUBLIC_KEY }}
@@ -43,9 +43,9 @@ jobs:
     if: github.event_name == 'push' || inputs.build_linux_deb_appimage
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
           key: linux-deb-appimage
@@ -71,7 +71,7 @@ jobs:
         run: |
           chmod +x scripts/package-linux.sh
           APPIMAGE_EXTRACT_AND_RUN=1 ./scripts/package-linux.sh deb appimage
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: zalux-linux-deb-appimage
           path: |
@@ -85,7 +85,7 @@ jobs:
     container:
       image: fedora:42
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install Fedora build deps + Rust
         run: |
           dnf install -y --setopt=install_weak_deps=False \
@@ -95,7 +95,7 @@ jobs:
             libxcb-devel fontconfig-devel alsa-lib-devel opus-devel
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
           key: linux-fedora-rpm
@@ -105,7 +105,7 @@ jobs:
         run: |
           chmod +x scripts/package-linux.sh
           ./scripts/package-linux.sh rpm
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: zalux-linux-rpm
           path: dist/*.rpm
@@ -115,9 +115,9 @@ jobs:
     if: github.event_name == 'push' || inputs.build_windows
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
           key: windows-x64
@@ -145,7 +145,7 @@ jobs:
           # Do NOT add C:\Strawberry\c\bin (contains MinGW gcc/windres/gmake which conflicts with MSVC).
           "C:\Strawberry\perl\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Configure MSVC x64 Developer Environment
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
       - name: Exclude build directories from Windows Defender (faster Cargo I/O)
@@ -180,7 +180,7 @@ jobs:
           Copy-Item assets/zalux.png dist/zalux-r-windows-x64/zalux.png
           Compress-Archive -Path dist/zalux-r-windows-x64/* -DestinationPath dist/zalux-r-windows-x64.zip -Force
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$version" "packaging\windows\zalux.iss"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: zalux-windows-x64
           path: |
@@ -192,11 +192,11 @@ jobs:
     if: github.event_name == 'push' || inputs.build_macos_arm64
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
           key: macos-arm64
@@ -263,7 +263,7 @@ jobs:
           ln -s /Applications dist/dmg-root/Applications
           hdiutil create -volname "Zalux" -srcfolder dist/dmg-root -ov -format UDZO "dist/Zalux-macos-arm64.dmg"
           rm -rf dist/dmg-root
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: zalux-macos-arm64
           path: |
@@ -275,11 +275,11 @@ jobs:
     if: github.event_name == 'push' || inputs.build_macos_x64
     runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
           key: macos-x64
@@ -343,7 +343,7 @@ jobs:
           ln -s /Applications dist/dmg-root/Applications
           hdiutil create -volname "Zalux" -srcfolder dist/dmg-root -ov -format UDZO "dist/Zalux-macos-x64.dmg"
           rm -rf dist/dmg-root
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: zalux-macos-x64
           path: |
@@ -352,6 +352,8 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release + latest.json
+    permissions:
+      contents: write
     if: >-
       always() &&
       (startsWith(github.ref, 'refs/tags/v') || inputs.draft_release_tag != '') &&
@@ -360,9 +362,9 @@ jobs:
     needs: [linux-deb-appimage, linux-rpm, windows, macos-arm64, macos-x64]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Download built platform artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: release-assets
           merge-multiple: true
@@ -371,9 +373,7 @@ jobs:
           UPDATER_SIGNING_KEY: ${{ secrets.UPDATER_SIGNING_KEY }}
           DRAFT_TAG: ${{ inputs.draft_release_tag }}
         run: |
-          if [ -n "$UPDATER_SIGNING_KEY" ]; then
-            python3 -m pip install --break-system-packages cryptography
-          fi
+          # Install the pinned signing dependency in a separate step without secrets.
           if [ -n "$DRAFT_TAG" ]; then
             TAG="$DRAFT_TAG"
           else
@@ -384,7 +384,7 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --assets-dir release-assets
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ inputs.draft_release_tag != '' && inputs.draft_release_tag || github.ref_name }}
           draft: ${{ inputs.draft_release_tag != '' }}
