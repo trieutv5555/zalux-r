@@ -519,7 +519,12 @@ impl AppCore {
                     clear_legacy_secret();
                     return None;
                 }
-                let enc = match crate::vault::encrypt_session_secrets(&mk, &sess.uid, &secret, &cookies) {
+                let enc = match crate::vault::encrypt_session_secrets(
+                    &mk,
+                    &sess.uid,
+                    &secret,
+                    &cookies,
+                ) {
                     Ok(enc) => enc,
                     Err(e) => {
                         eprintln!("[session] không mã hoá được phiên cũ: {e}");
