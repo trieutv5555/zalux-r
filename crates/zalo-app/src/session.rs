@@ -496,20 +496,44 @@ impl AppCore {
             } else {
                 // Phiên cũ chỉ được dùng khi có thể mã hoá lại bằng khoá OS Keyring.
                 // Tuyệt đối không tiếp tục đọc/duy trì fallback plaintext khi Keyring lỗi.
-                let mk = master_key?;
-                let secret = load_legacy_secret()
-                    .or_else(|| sess.secret_key.clone().filter(|s| !s.is_empty()))?;
+                let mk = match master_key {
+                    Some(mk) => mk,
+                    None => {
+                        // File phiên cũ có thể chứa secret/cookie dạng rõ. Không giữ lại
+                        // dữ liệu nhạy cảm trên đĩa khi không thể mã hoá lại an toàn.
+                        let _ = std::fs::remove_file(session_path(&data_dir));
+                        clear_legacy_secret();
+                        return None;
+                    }
+                };
+                let Some(secret) = load_legacy_secret()
+                    .or_else(|| sess.secret_key.clone().filter(|s| !s.is_empty()))
+                else {
+                    let _ = std::fs::remove_file(session_path(&data_dir));
+                    return None;
+                };
                 let cookies = sess.cookies.clone();
                 if secret.is_empty() || cookies.is_empty() {
+                    let _ = std::fs::remove_file(session_path(&data_dir));
+                    clear_legacy_secret();
                     return None;
                 }
-                let enc = crate::vault::encrypt_session_secrets(&mk, &sess.uid, &secret, &cookies)
-                    .ok()?;
+                let enc = match crate::vault::encrypt_session_secrets(&mk, &sess.uid, &secret, &cookies) {
+                    Ok(enc) => enc,
+                    Err(e) => {
+                        eprintln!("[session] không mã hoá được phiên cũ: {e}");
+                        let _ = std::fs::remove_file(session_path(&data_dir));
+                        clear_legacy_secret();
+                        return None;
+                    }
+                };
                 sess.encrypted_secrets = Some(enc);
                 sess.secret_key = None;
                 sess.cookies.clear();
                 if let Err(e) = write_session(&data_dir, &sess) {
                     eprintln!("[session] không migrate được session.json sang mã hoá: {e}");
+                    let _ = std::fs::remove_file(session_path(&data_dir));
+                    clear_legacy_secret();
                     return None;
                 }
                 clear_legacy_secret();
