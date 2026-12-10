@@ -2050,6 +2050,12 @@ impl Db {
         let clean_uid = uid.trim();
         let path = prepare_account_db_path(data_dir, clean_uid)?;
         let db_key = crate::vault::current_db_key_hex(clean_uid);
+        // DB của tài khoản chứa lịch sử riêng tư: production phải có SQLCipher key.
+        // Không âm thầm mở/khởi tạo SQLite thuần khi OS Keyring bị khóa hoặc lỗi.
+        #[cfg(not(test))]
+        let db_key = Some(db_key.ok_or_else(|| {
+            "OS Keyring chưa sẵn sàng; từ chối mở DB tài khoản ở chế độ không mã hoá".to_string()
+        })?);
         let conn = open_connection_at(&path, db_key.as_deref())?;
         let _ = conn.execute(
             "INSERT INTO settings (key, value) VALUES ('account_uid', ?1)
@@ -2137,6 +2143,11 @@ impl Db {
             }
         };
         let db_key = crate::vault::current_db_key_hex(clean_uid);
+        // Giữ cùng chính sách fail-closed với open_for_account.
+        #[cfg(not(test))]
+        let db_key = Some(db_key.ok_or_else(|| {
+            "OS Keyring chưa sẵn sàng; từ chối chuyển sang DB tài khoản không mã hoá".to_string()
+        })?);
         let new_conn = match open_connection_at(&path, db_key.as_deref()) {
             Ok(c) => c,
             Err(e) => {
