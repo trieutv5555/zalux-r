@@ -1,7 +1,7 @@
 //! Bộ tự cập nhật thuần Rust (Phương án 1) cho Zalux đa nền tảng (Linux / Windows / macOS).
 //!
 //! Quy trình an toàn:
-//! 1. Đọc `latest.json` từ GitHub Releases (`todo-laterx/zalux-r`), có fallback nhẹ sang
+//! 1. Đọc `latest.json` từ GitHub Releases của fork đang duy trì (`trieutv5555/zalux-r`), có fallback nhẹ sang
 //!    GitHub Releases API nếu bản phát hành chưa kèm `latest.json`.
 //! 2. So sánh phiên bản theo chuẩn SemVer (`semver::Version`).
 //! 3. Tải bản đầy đủ cho đúng OS/kiến trúc vào thư mục tạm (`<data_dir>/updates/`) với tiến
