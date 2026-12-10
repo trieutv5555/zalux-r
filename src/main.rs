@@ -322,10 +322,15 @@ fn acquire_single_instance_lock() -> Result<Option<SingleInstanceLock>, String> 
     let name: Vec<u16> = "Local\\ZaluxR.SingleInstance\0".encode_utf16().collect();
     let handle = unsafe { CreateMutexW(std::ptr::null(), 1, name.as_ptr()) };
     if handle.is_null() {
-        return Err(format!("không tạo được named mutex: {}", std::io::Error::last_os_error()));
+        return Err(format!(
+            "không tạo được named mutex: {}",
+            std::io::Error::last_os_error()
+        ));
     }
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-        unsafe { let _ = windows_sys::Win32::Foundation::CloseHandle(handle); }
+        unsafe {
+            let _ = windows_sys::Win32::Foundation::CloseHandle(handle);
+        }
         return Ok(None);
     }
     Ok(Some(SingleInstanceLock(handle)))
