@@ -264,10 +264,14 @@ fn configure_safe_stdio_log() {
     }
 }
 
-/// Giữ khóa hệ điều hành trong suốt vòng đời GUI. Khóa được kernel tự giải phóng
-/// khi tiến trình thoát/crash; file có thể còn lại nhưng không phải stale-PID lock.
-fn acquire_single_instance_lock() -> Result<Option<std::fs::File>, String> {
-    use fs2::FileExt as _;
+/// Giữ khóa hệ điều hành trong suốt vòng đời GUI. Kernel tự giải phóng khi
+/// tiến trình thoát/crash; không dựa vào PID file nên không có stale-lock.
+#[cfg(unix)]
+struct SingleInstanceLock(std::fs::File);
+
+#[cfg(unix)]
+fn acquire_single_instance_lock() -> Result<Option<SingleInstanceLock>, String> {
+    use std::os::fd::AsRawFd as _;
     let data_dir = zalo_app::default_data_dir()
         .map_err(|e| format!("không xác định được thư mục dữ liệu: {e}"))?;
     std::fs::create_dir_all(&data_dir)
@@ -285,11 +289,45 @@ fn acquire_single_instance_lock() -> Result<Option<std::fs::File>, String> {
         file.set_permissions(std::fs::Permissions::from_mode(0o600))
             .map_err(|e| format!("không siết quyền khóa instance: {e}"))?;
     }
-    match file.try_lock_exclusive() {
-        Ok(()) => Ok(Some(file)),
-        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => Ok(None),
-        Err(e) => Err(format!("không lấy được khóa instance: {e}")),
+    let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+    if rc == 0 {
+        Ok(Some(SingleInstanceLock(file)))
+    } else {
+        let err = std::io::Error::last_os_error();
+        if err.kind() == std::io::ErrorKind::WouldBlock {
+            Ok(None)
+        } else {
+            Err(format!("không lấy được khóa instance: {err}"))
+        }
     }
+}
+
+#[cfg(windows)]
+struct SingleInstanceLock(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl Drop for SingleInstanceLock {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = windows_sys::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn acquire_single_instance_lock() -> Result<Option<SingleInstanceLock>, String> {
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    let name: Vec<u16> = "Local\\ZaluxR.SingleInstance\0".encode_utf16().collect();
+    let handle = unsafe { CreateMutexW(std::ptr::null(), 1, name.as_ptr()) };
+    if handle.is_null() {
+        return Err(format!("không tạo được named mutex: {}", std::io::Error::last_os_error()));
+    }
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        unsafe { let _ = windows_sys::Win32::Foundation::CloseHandle(handle); }
+        return Ok(None);
+    }
+    Ok(Some(SingleInstanceLock(handle)))
 }
 
 fn main() {
