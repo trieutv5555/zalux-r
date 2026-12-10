@@ -8,7 +8,7 @@ Usage:
         --assets-dir release-assets \
         --notes "Release summary..."
 
-Optional Ed25519 signing:
+Required Ed25519 signing:
     Set env UPDATER_SIGNING_KEY to a base64-encoded 32-byte raw Ed25519 private seed
     (or PEM private key). Signs the lowercase SHA-256 hex string of each asset so
     `ring::signature::ED25519` inside `src/system/updater.rs` verifies it directly.
@@ -37,7 +37,7 @@ def sha256_file(path: Path) -> str:
 def load_ed25519_signer(raw_secret: str):
     secret = raw_secret.strip()
     if not secret:
-        return None
+        raise SystemExit("UPDATER_SIGNING_KEY is required; unsigned updater manifests are forbidden")
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
