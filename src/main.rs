@@ -277,10 +277,14 @@ fn acquire_single_instance_lock() -> Result<Option<SingleInstanceLock>, String> 
     std::fs::create_dir_all(&data_dir)
         .map_err(|e| format!("không tạo được thư mục dữ liệu: {e}"))?;
     let lock_path = data_dir.join("zalux-r.instance.lock");
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .read(true)
-        .write(true)
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).read(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let file = options
         .open(&lock_path)
         .map_err(|e| format!("không mở được khóa instance: {e}"))?;
     #[cfg(unix)]
